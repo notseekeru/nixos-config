@@ -1,5 +1,4 @@
 { pkgs, ... }:
-
 {
   home.file.".local/bin/tmux-init-sessions" = {
     executable = true;
@@ -51,10 +50,6 @@
         commands /home/seeker/seperframes \
         pi /home/seeker/seperframes
 
-      create_session sesume /home/seeker/sesume sesume \
-        commands /home/seeker/sesume \
-        pi /home/seeker/sesume
-
       create_session portfolio_website /home/seeker/portfolio_website portfolio_website \
         commands /home/seeker/portfolio_website \
         pi /home/seeker/portfolio_website
@@ -66,10 +61,6 @@
       create_session leaseer /home/seeker/leaseer leaseer \
         commands /home/seeker/leaseer \
         pi /home/seeker/leaseer
-
-      create_session dsa-finals-psu /home/seeker/dsa-finals-psu dsa-finals-psu \
-        commands /home/seeker/dsa-finals-psu \
-        pi /home/seeker/dsa-finals-psu
 
       create_session leetcode /home/seeker/leetcode leetcode \
         commands /home/seeker/leetcode \
