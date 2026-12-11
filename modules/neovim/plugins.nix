@@ -26,8 +26,7 @@ in
       nvim-lspconfig
       blink-cmp
       snacks-nvim
-      harpoon2
-      flash-nvim
+      hop-nvim
       conform-nvim
       codediff-nvim
       bufferline-nvim                   # Chrome-style tabs at the top
