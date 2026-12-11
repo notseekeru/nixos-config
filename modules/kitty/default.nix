@@ -22,5 +22,10 @@
       confirm_os_window_close = 0;
       no-ctrl-s = "yes";
     };
+    extraConfig = ''
+      clear_all_shortcuts yes
+      map ctrl+shift+c copy_to_clipboard
+      map ctrl+shift+v paste_from_clipboard
+    '';
   };
 }
