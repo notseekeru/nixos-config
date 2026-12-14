@@ -28,6 +28,7 @@
     pi-coding-agent
     pre-commit
     gitleaks
+    sox
     logisim-evolution
     steam-run
     infisical
