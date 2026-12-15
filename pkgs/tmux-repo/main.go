@@ -178,12 +178,34 @@ func nameSet(bs []block) map[string]bool {
 	return m
 }
 
-func insertBlock(l *lines, name, dir, path string) error {
+func splice(l *lines, pos int, ins []string) {
+	newv := make([]string, 0, len(l.v)+len(ins))
+	newv = append(newv, l.v[:pos]...)
+	newv = append(newv, ins...)
+	newv = append(newv, l.v[pos:]...)
+	l.v = newv
+}
+
+func insertBlock(l *lines, name, dir, path string, at int) error {
 	bs := blocksOf(*l)
 	blockLines := []string{
 		fmt.Sprintf("      create_session %s %s %s \\", name, dir, name),
 		fmt.Sprintf("        commands %s \\", dir),
 		fmt.Sprintf("        pi %s", dir),
+	}
+	if at < 0 {
+		at = 0
+	}
+	if at < len(bs) {
+		pos := bs[at].start
+		var ins []string
+		if pos > 0 && strings.TrimSpace(l.v[pos-1]) != "" {
+			ins = append(ins, "")
+		}
+		ins = append(ins, blockLines...)
+		ins = append(ins, "")
+		splice(l, pos, ins)
+		return nil
 	}
 	var pos int
 	var prev string
@@ -210,11 +232,7 @@ func insertBlock(l *lines, name, dir, path string) error {
 		ins = append(ins, "")
 	}
 	ins = append(ins, blockLines...)
-	newv := make([]string, 0, len(l.v)+len(ins))
-	newv = append(newv, l.v[:pos]...)
-	newv = append(newv, ins...)
-	newv = append(newv, l.v[pos:]...)
-	l.v = newv
+	splice(l, pos, ins)
 	return nil
 }
 
@@ -309,7 +327,7 @@ func (s *state) countChanges() int {
 	return n
 }
 
-func (s *state) add(dir string) (string, bool) {
+func (s *state) add(dir string, at int) (string, bool) {
 	if dir == "" {
 		errf("no repo directory given")
 		return "", false
@@ -347,7 +365,7 @@ func (s *state) add(dir string) (string, bool) {
 		fatalMsg("%s", err)
 		return "", false
 	}
-	if err := insertBlock(&s.cur, name, abs, s.nixPath); err != nil {
+	if err := insertBlock(&s.cur, name, abs, s.nixPath, at); err != nil {
 		fatalMsg("%s", err)
 		return "", false
 	}
@@ -780,12 +798,19 @@ func (s *state) menu() {
 		}
 		focusName = choice
 		focusPos = choicePos
+		insertAt := 0
+		for i, b := range blocksOf(cur) {
+			if b.name == choice {
+				insertAt = i
+				break
+			}
+		}
 		addPick := func() {
 			dir, ok := s.pickRepo()
 			if !ok {
 				return
 			}
-			if name, ok := s.add(dir); ok {
+			if name, ok := s.add(dir, insertAt); ok {
 				focusName = name
 			}
 		}
@@ -895,7 +920,7 @@ func selfTest() error {
 	if got := strings.Join(names(), " "); got != "alpha beta gamma" {
 		return fmt.Errorf("self-test: initial entries = %q", got)
 	}
-	if err := insertBlock(&s.cur, "selftest-repo", "/tmp/selftest", path); err != nil {
+	if err := insertBlock(&s.cur, "selftest-repo", "/tmp/selftest", path, len(blocksOf(s.cur))); err != nil {
 		return fmt.Errorf("self-test: %w", err)
 	}
 	count := 0
@@ -915,6 +940,15 @@ func selfTest() error {
 	}
 	if s.countChanges() != 0 {
 		return fmt.Errorf("self-test: change count after revert = %d", s.countChanges())
+	}
+	if err := insertBlock(&s.cur, "middle", "/tmp/middle", path, 1); err != nil {
+		return fmt.Errorf("self-test: %w", err)
+	}
+	if got := strings.Join(names(), " "); got != "alpha middle beta gamma" {
+		return fmt.Errorf("self-test: middle insert gave %q", got)
+	}
+	if !removeBlock(&s.cur, "middle") || !s.cur.equal(s.orig) {
+		return fmt.Errorf("self-test: middle insert round-trip failed")
 	}
 	swapBlocks(&s.cur, 1, 0)
 	if got := strings.Join(names(), " "); got != "beta alpha gamma" {
@@ -939,7 +973,7 @@ func selfTest() error {
 	empty := lines{v: []string{"{", "  text = ''", "    '';", "}"}, nl: true}
 	s.cur = empty.clone()
 	s.orig = empty.clone()
-	if err := insertBlock(&s.cur, "only", "/tmp/only", path); err != nil {
+	if err := insertBlock(&s.cur, "only", "/tmp/only", path, 0); err != nil {
 		return fmt.Errorf("self-test: %w", err)
 	}
 	if got := strings.Join(names(), " "); got != "only" {
