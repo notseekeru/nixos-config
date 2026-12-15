@@ -26,6 +26,7 @@
     vim
     gh
     pi-coding-agent
+    tmux-repo
     pre-commit
     gitleaks
     sox

@@ -32,12 +32,16 @@
           nixpkgs.overlays = [
             (final: prev: {
               pi-coding-agent = nixpkgs-pi.legacyPackages.${system}.pi-coding-agent;
+              tmux-repo = final.callPackage ./pkgs/tmux-repo { };
             })
           ];
         }
       ];
     in
     {
+      packages.${system}.tmux-repo =
+        nixpkgs.legacyPackages.${system}.callPackage ./pkgs/tmux-repo { };
+
       nixosConfigurations = {
         desktop = nixpkgs.lib.nixosSystem {
           inherit system;

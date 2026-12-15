@@ -41,8 +41,7 @@ Three machines, one flake. Declarative NixOS with shared modules and per-host ov
 │   └── neovim/                 # Neovim with LSP
 ├── images/                     # Wallpapers
 └── scripts/
-    ├── sync-agents.sh          # Sync AGENTS.md to projects
-    └── tmux-repo                # Tmux session TUI: add/remove/reorder
+    └── sync-agents.sh          # Sync AGENTS.md to projects
 ```
 
 ## Build
@@ -55,7 +54,7 @@ sudo nixos-rebuild switch --flake .#server
 
 ## Tmux sessions
 
-Repo sessions live in `modules/tmux-init.nix`, and login autostart is generated from that list at build time: listed sessions are created, unlisted ones are killed. `scripts/tmux-repo` edits the list and, on apply, commits it, runs `nixos-rebuild switch`, then creates or kills the sessions in tmux.
+Repo sessions live in `modules/tmux-init.nix`, and login autostart is generated from that list at build time: listed sessions are created, unlisted ones are killed. `tmux-repo` edits the list and, on apply, runs `nixos-rebuild switch`, then creates or kills the sessions in tmux.
 
 ## Principles
 
