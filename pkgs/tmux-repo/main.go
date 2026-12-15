@@ -309,47 +309,47 @@ func (s *state) countChanges() int {
 	return n
 }
 
-func (s *state) add(dir string) bool {
+func (s *state) add(dir string) (string, bool) {
 	if dir == "" {
 		errf("no repo directory given")
-		return false
+		return "", false
 	}
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		errf("not a directory: %s", dir)
-		return false
+		return "", false
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		errf("not a directory: %s", dir)
-		return false
+		return "", false
 	}
 	abs, err = filepath.EvalSymlinks(abs)
 	if err != nil {
 		errf("not a directory: %s", dir)
-		return false
+		return "", false
 	}
 	name := filepath.Base(abs)
 	if strings.IndexFunc(name+abs, unicode.IsSpace) >= 0 {
 		errf("whitespace in repo path unsupported: %s", abs)
-		return false
+		return "", false
 	}
 	cur, err := s.current()
 	if err != nil {
 		fatalMsg("%s", err)
-		return false
+		return "", false
 	}
 	if hasName(blocksOf(cur), name) {
 		errf("already registered: %s", name)
-		return false
+		return "", false
 	}
 	if err := s.stage(); err != nil {
 		fatalMsg("%s", err)
-		return false
+		return "", false
 	}
 	if err := insertBlock(&s.cur, name, abs, s.nixPath); err != nil {
 		fatalMsg("%s", err)
-		return false
+		return "", false
 	}
 	n := 0
 	for _, b := range blocksOf(s.cur) {
@@ -361,10 +361,10 @@ func (s *state) add(dir string) bool {
 		s.cur = s.orig.clone()
 		s.unstage()
 		fatalMsg("insert failed, staging reset")
-		return false
+		return "", false
 	}
 	fmt.Printf("staged add %s\n", name)
-	return true
+	return name, true
 }
 
 func (s *state) delete(name string) bool {
@@ -698,18 +698,23 @@ func (s *state) quit() {
 	}
 }
 
+func rowText(n int) string {
+	plural := ""
+	if n != 1 {
+		plural = "s"
+	}
+	return fmt.Sprintf("apply (%d change%s)", n, plural)
+}
+
 func (s *state) menu() {
+	focusName := ""
+	focusPos := 1
 	for {
 		cur, err := s.current()
 		if err != nil {
 			die("%s", err)
 		}
-		n := s.countChanges()
-		plural := ""
-		if n != 1 {
-			plural = "s"
-		}
-		row := fmt.Sprintf("apply (%d change%s)", n, plural)
+		row := rowText(s.countChanges())
 		items := []string{"+ add repo"}
 		if s.pending && !s.cur.equal(s.orig) {
 			items = append(items, row)
@@ -717,10 +722,37 @@ func (s *state) menu() {
 		for _, b := range blocksOf(cur) {
 			items = append(items, b.name)
 		}
-		out, code, err := runFzf(strings.Join(items, "\n")+"\n",
+		pos := 1
+		if focusName != "" {
+			found := false
+			for i, item := range items {
+				if item == focusName {
+					pos = i + 1
+					found = true
+					break
+				}
+			}
+			if !found && focusPos > 0 {
+				pos = focusPos
+			}
+		} else if focusPos > 0 {
+			pos = focusPos
+		}
+		if pos > len(items) {
+			pos = len(items)
+		}
+		if pos < 1 {
+			pos = 1
+		}
+		args := []string{
 			"--reverse", "--height=60%", "--expect=A,D,J,K",
 			"--header=enter attach | A add | D delete | K/J move | esc quit",
-			"--prompt=repo> ")
+			"--prompt=repo> ",
+		}
+		if pos > 1 {
+			args = append(args, fmt.Sprintf("--bind=load:pos(%d)", pos))
+		}
+		out, code, err := runFzf(strings.Join(items, "\n")+"\n", args...)
 		if err != nil {
 			die("%s", err)
 		}
@@ -738,25 +770,60 @@ func (s *state) menu() {
 		if len(parts) > 1 {
 			choice = parts[len(parts)-1]
 		}
+		choicePos := 1
+		for i, item := range items {
+			if item == choice {
+				choicePos = i + 1
+				break
+			}
+		}
+		focusName = choice
+		focusPos = choicePos
+		addPick := func() {
+			dir, ok := s.pickRepo()
+			if !ok {
+				return
+			}
+			if name, ok := s.add(dir); ok {
+				focusName = name
+			}
+		}
 		switch key {
 		case "A":
-			if dir, ok := s.pickRepo(); ok {
-				s.add(dir)
-			}
+			addPick()
 			continue
 		case "D":
 			if choice != "" && hasName(blocksOf(cur), choice) {
-				s.delete(choice)
+				idx := -1
+				for i, b := range blocksOf(cur) {
+					if b.name == choice {
+						idx = i
+						break
+					}
+				}
+				if s.delete(choice) {
+					newBs := blocksOf(s.cur)
+					if idx >= 0 && idx < len(newBs) {
+						focusName = newBs[idx].name
+					} else if len(newBs) > 0 {
+						focusName = newBs[len(newBs)-1].name
+					} else {
+						focusName = rowText(s.countChanges())
+						focusPos = 2
+					}
+				}
 			}
 			continue
 		case "J":
 			if choice != "" && hasName(blocksOf(cur), choice) {
 				s.move(choice, 1)
+				focusName = choice
 			}
 			continue
 		case "K":
 			if choice != "" && hasName(blocksOf(cur), choice) {
 				s.move(choice, -1)
+				focusName = choice
 			}
 			continue
 		}
@@ -765,13 +832,13 @@ func (s *state) menu() {
 			return
 		}
 		if choice == "+ add repo" {
-			if dir, ok := s.pickRepo(); ok {
-				s.add(dir)
-			}
+			addPick()
 			continue
 		}
 		if s.pending && choice == row {
 			s.apply()
+			focusName = ""
+			focusPos = choicePos
 			continue
 		}
 		if s.enter(choice) {
