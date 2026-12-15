@@ -714,11 +714,12 @@ func (s *state) menu() {
 		if err != nil {
 			die("%s", err)
 		}
-		row := rowText(s.countChanges())
-		items := []string{"+ add repo"}
-		if s.pending && !s.cur.equal(s.orig) {
-			items = append(items, row)
+		n := s.countChanges()
+		header := "enter attach | A add | D delete | K/J move | ctrl-s apply | esc quit"
+		if n > 0 {
+			header = fmt.Sprintf("enter attach | A add | D delete | K/J move | ctrl-s %s | esc quit", rowText(n))
 		}
+		items := []string{"+ add repo"}
 		for _, b := range blocksOf(cur) {
 			items = append(items, b.name)
 		}
@@ -745,8 +746,8 @@ func (s *state) menu() {
 			pos = 1
 		}
 		args := []string{
-			"--reverse", "--height=60%", "--expect=A,D,J,K",
-			"--header=enter attach | A add | D delete | K/J move | esc quit",
+			"--reverse", "--height=60%", "--expect=A,D,J,K,ctrl-s",
+			"--header=" + header,
 			"--prompt=repo> ",
 		}
 		if pos > 1 {
@@ -808,8 +809,8 @@ func (s *state) menu() {
 					} else if len(newBs) > 0 {
 						focusName = newBs[len(newBs)-1].name
 					} else {
-						focusName = rowText(s.countChanges())
-						focusPos = 2
+						focusName = "+ add repo"
+						focusPos = 1
 					}
 				}
 			}
@@ -826,6 +827,9 @@ func (s *state) menu() {
 				focusName = choice
 			}
 			continue
+		case "ctrl-s":
+			s.apply()
+			continue
 		}
 		if choice == "" {
 			s.quit()
@@ -833,12 +837,6 @@ func (s *state) menu() {
 		}
 		if choice == "+ add repo" {
 			addPick()
-			continue
-		}
-		if s.pending && choice == row {
-			s.apply()
-			focusName = ""
-			focusPos = choicePos
 			continue
 		}
 		if s.enter(choice) {
