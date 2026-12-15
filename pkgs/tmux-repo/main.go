@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -542,10 +543,17 @@ func (s *state) enter(name string) bool {
 
 func (s *state) apply() {
 	if !s.pending {
+		l, err := readLines(s.nixPath)
+		if err != nil {
+			fatalMsg("%s", err)
+			return
+		}
+		s.syncSessionOrder(l)
 		fmt.Println("nothing staged")
 		return
 	}
 	if s.cur.equal(s.orig) {
+		s.syncSessionOrder(s.cur)
 		s.unstage()
 		fmt.Println("no net changes")
 		return
@@ -586,6 +594,7 @@ func (s *state) apply() {
 			errf("warning: session %s not created", e.name)
 		}
 	}
+	s.syncSessionOrder(s.cur)
 	s.unstage()
 	if switched {
 		fmt.Println("applied")
@@ -603,6 +612,213 @@ func (s *state) apply() {
 	}
 	if curRemoved {
 		killSession(cur)
+	}
+}
+
+type liveSession struct {
+	id   int
+	name string
+}
+
+type windowInfo struct {
+	index  int
+	id     string
+	active bool
+}
+
+type migration struct {
+	oldName   string
+	tempName  string
+	activeIdx int
+	plIndex   int
+	plID      string
+}
+
+func tmuxOut(args ...string) (string, error) {
+	cmd := exec.Command("tmux", args...)
+	out, err := cmd.Output()
+	return string(out), err
+}
+
+func liveSessions() ([]liveSession, error) {
+	out, err := tmuxOut("list-sessions", "-F", "#{session_id}\t#{session_name}")
+	if err != nil {
+		return nil, err
+	}
+	var res []liveSession
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		p := strings.SplitN(line, "\t", 2)
+		if len(p) < 2 {
+			continue
+		}
+		id, err := strconv.Atoi(strings.TrimPrefix(p[0], "$"))
+		if err != nil {
+			continue
+		}
+		res = append(res, liveSession{id: id, name: p[1]})
+	}
+	return res, nil
+}
+
+func increasingPrefix(ds []liveSession) int {
+	k := 0
+	prev := -1
+	for k < len(ds) && ds[k].id > prev {
+		prev = ds[k].id
+		k++
+	}
+	return k
+}
+
+func sessionWindows(name string) ([]windowInfo, error) {
+	out, err := tmuxOut("list-windows", "-t", "="+name, "-F", "#{window_index}\t#{window_id}\t#{window_active}")
+	if err != nil {
+		return nil, err
+	}
+	var res []windowInfo
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		p := strings.Split(line, "\t")
+		if len(p) < 3 {
+			continue
+		}
+		idx, err := strconv.Atoi(p[0])
+		if err != nil {
+			continue
+		}
+		res = append(res, windowInfo{index: idx, id: p[1], active: p[2] == "1"})
+	}
+	return res, nil
+}
+
+func migrateSessions(suffix []liveSession) error {
+	var migs []migration
+	cleanup := func() {
+		for _, m := range migs {
+			tmuxOut("kill-session", "-t", "="+m.tempName)
+		}
+	}
+	for i, sess := range suffix {
+		wins, err := sessionWindows(sess.name)
+		if err != nil {
+			cleanup()
+			return err
+		}
+		if len(wins) == 0 {
+			cleanup()
+			return fmt.Errorf("session %s has no windows", sess.name)
+		}
+		activeIdx := wins[0].index
+		for _, w := range wins {
+			if w.active {
+				activeIdx = w.index
+				break
+			}
+		}
+		temp := fmt.Sprintf("tmux-repo-tmp-%d-%d", os.Getpid(), i)
+		if _, err := tmuxOut("new-session", "-d", "-s", temp, "-n", "placeholder", "sleep 300"); err != nil {
+			cleanup()
+			return err
+		}
+		pwins, err := sessionWindows(temp)
+		if err != nil || len(pwins) == 0 {
+			tmuxOut("kill-session", "-t", "="+temp)
+			cleanup()
+			if err == nil {
+				err = fmt.Errorf("placeholder window missing")
+			}
+			return err
+		}
+		m := migration{oldName: sess.name, tempName: temp, activeIdx: activeIdx, plIndex: pwins[0].index, plID: pwins[0].id}
+		migs = append(migs, m)
+		for _, w := range wins {
+			args := []string{"link-window"}
+			if w.index == m.plIndex {
+				args = append(args, "-k")
+			}
+			args = append(args, "-s", fmt.Sprintf("=%s:%d", sess.name, w.index), "-t", fmt.Sprintf("=%s:%d", temp, w.index))
+			if _, err := tmuxOut(args...); err != nil {
+				cleanup()
+				return err
+			}
+		}
+		cur, err := sessionWindows(temp)
+		if err != nil {
+			cleanup()
+			return err
+		}
+		still := false
+		for _, w := range cur {
+			if w.id == m.plID {
+				still = true
+				break
+			}
+		}
+		if still {
+			if _, err := tmuxOut("kill-window", "-t", fmt.Sprintf("=%s:%d", temp, m.plIndex)); err != nil {
+				cleanup()
+				return err
+			}
+		}
+		if _, err := tmuxOut("select-window", "-t", fmt.Sprintf("=%s:%d", temp, activeIdx)); err != nil {
+			cleanup()
+			return err
+		}
+	}
+	oldToTemp := make(map[string]string, len(migs))
+	for _, m := range migs {
+		oldToTemp[m.oldName] = m.tempName
+	}
+	if out, err := tmuxOut("list-clients", "-F", "#{client_name}\t#{session_name}"); err == nil {
+		for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+			p := strings.SplitN(line, "\t", 2)
+			if len(p) < 2 {
+				continue
+			}
+			if temp, ok := oldToTemp[p[1]]; ok {
+				tmuxOut("switch-client", "-c", p[0], "-t", "="+temp)
+			}
+		}
+	}
+	for _, m := range migs {
+		if _, err := tmuxOut("kill-session", "-t", "="+m.oldName); err != nil {
+			return err
+		}
+	}
+	for _, m := range migs {
+		if _, err := tmuxOut("rename-session", "-t", "="+m.tempName, m.oldName); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *state) syncSessionOrder(l lines) {
+	live, err := liveSessions()
+	if err != nil {
+		return
+	}
+	ids := make(map[string]int, len(live))
+	for _, ls := range live {
+		ids[ls.name] = ls.id
+	}
+	var desired []liveSession
+	for _, b := range blocksOf(l) {
+		if id, ok := ids[b.name]; ok {
+			desired = append(desired, liveSession{id: id, name: b.name})
+		}
+	}
+	k := increasingPrefix(desired)
+	if k == len(desired) {
+		return
+	}
+	if err := migrateSessions(desired[k:]); err != nil {
+		errf("warning: session order not synced: %s", err)
 	}
 }
 
@@ -981,6 +1197,12 @@ func selfTest() error {
 	}
 	if !removeBlock(&s.cur, "only") || !s.cur.equal(s.orig) {
 		return fmt.Errorf("self-test: empty list round-trip failed")
+	}
+	if got := increasingPrefix([]liveSession{{id: 0}, {id: 2}, {id: 5}, {id: 4}}); got != 3 {
+		return fmt.Errorf("self-test: increasing prefix = %d", got)
+	}
+	if got := increasingPrefix([]liveSession{{id: 3}, {id: 2}}); got != 1 {
+		return fmt.Errorf("self-test: decreasing prefix = %d", got)
 	}
 	return nil
 }
