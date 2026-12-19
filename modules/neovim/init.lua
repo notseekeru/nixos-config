@@ -245,7 +245,7 @@ require("conform").setup({
 			prepend_args = { "--width", "100000", "--indent", "2" },
 		},
 		["clang-format"] = {
-			prepend_args = { "--style={BasedOnStyle: LLVM, IndentWidth: 2, TabWidth: 2, UseTab: Never, ColumnLimit: 0, SortIncludes: false, DeriveLineEnding: true}" },
+			prepend_args = { "--style={BasedOnStyle: LLVM, IndentWidth: 2, TabWidth: 2, UseTab: Never, ColumnLimit: 0, SortIncludes: false, DeriveLineEnding: true, AllowShortIfStatementsOnASingleLine: WithoutElse}" },
 		},
 		stylua = {
 			prepend_args = { "--column-width", "100000", "--indent-type", "Spaces", "--indent-width", "4" },
