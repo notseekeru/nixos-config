@@ -32,7 +32,7 @@
     vale # Markdown/prose linter
 
     # === Formatting ===
-    nixpkgs-fmt # Nix formatter
+    nixfmt # Nix formatter
     stylua # Lua formatter
     ruff # Python formatter (also linter)
     biome # TS/JS/JSON formatter & linter

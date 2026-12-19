@@ -43,7 +43,7 @@ vim.lsp.config.nil_ls = vim.tbl_deep_extend("force", vim.lsp.config.nil_ls or {}
   on_attach = on_attach,
   settings = {
     ['nil'] = {
-      formatting = { command = { "nixpkgs-fmt" } },
+      formatting = { command = { "nixfmt", "--width", "100000", "--indent", "2" } },
     },
   },
 })
@@ -95,6 +95,12 @@ vim.lsp.config.rust_analyzer = vim.tbl_deep_extend("force", vim.lsp.config.rust_
   settings = {
     ['rust-analyzer'] = {
       checkOnSave = { command = "clippy" },
+      rustfmt = {
+        extraArgs = {
+          "--config",
+          "max_width=100000,tab_spaces=2,fn_call_width=100000,attr_fn_like_width=100000,struct_lit_width=100000,struct_variant_width=100000,array_width=100000,chain_width=100000,single_line_if_else_max_width=100000,single_line_let_else_max_width=100000",
+        },
+      },
     },
   },
 })
@@ -115,6 +121,14 @@ vim.lsp.config.jsonls = vim.tbl_deep_extend("force", vim.lsp.config.jsonls or {}
 vim.lsp.config.yamlls = vim.tbl_deep_extend("force", vim.lsp.config.yamlls or {}, {
   capabilities = capabilities,
   on_attach = on_attach,
+  settings = {
+    yaml = {
+      format = {
+        printWidth = 100000,
+        proseWrap = "never",
+      },
+    },
+  },
 })
 
 --- Dockerfile

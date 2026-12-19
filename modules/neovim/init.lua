@@ -46,6 +46,31 @@ vim.keymap.set("x", "<leader>p", '"_dP')
 vim.keymap.set("v", "<leader>y", '"+y')
 vim.keymap.set("n", "<leader>y", '"+y')
 
+local two_space_fts = {
+	nix = true,
+	rust = true,
+	c = true,
+	cpp = true,
+	cuda = true,
+	objc = true,
+	objcpp = true,
+}
+
+vim.api.nvim_create_autocmd("FileType", {
+	group = vim.api.nvim_create_augroup("indent_width", { clear = true }),
+	pattern = "*",
+	callback = function(args)
+		local narrow = two_space_fts[vim.bo[args.buf].filetype]
+		local width = narrow and 2 or 4
+		vim.opt_local.tabstop = width
+		vim.opt_local.shiftwidth = width
+		vim.opt_local.softtabstop = width
+		if narrow then
+			vim.opt_local.expandtab = true
+		end
+	end,
+})
+
 dofile(vim.fn.stdpath("config") .. "/lsp.lua")
 
 require("codediff").setup({})
@@ -196,7 +221,12 @@ require("conform").setup({
 	formatters_by_ft = {
 		go = { "lsp" },
 		rust = { "lsp" },
-		nix = { "nixpkgs-fmt" },
+		nix = { "nixfmt" },
+		c = { "clang-format" },
+		cpp = { "clang-format" },
+		cuda = { "clang-format" },
+		objc = { "clang-format" },
+		objcpp = { "clang-format" },
 		lua = { "stylua" },
 		python = { "ruff" },
 		javascript = { "biome" },
@@ -209,6 +239,20 @@ require("conform").setup({
 		bash = { "shfmt" },
 		dockerfile = { "hadolint" },
 		["_"] = { "lsp" },
+	},
+	formatters = {
+		nixfmt = {
+			prepend_args = { "--width", "100000", "--indent", "2" },
+		},
+		["clang-format"] = {
+			prepend_args = { "--style={BasedOnStyle: LLVM, IndentWidth: 2, ColumnLimit: 0}" },
+		},
+		stylua = {
+			prepend_args = { "--column-width", "100000", "--indent-type", "Spaces", "--indent-width", "4" },
+		},
+		biome = {
+			append_args = { "--line-width=320" },
+		},
 	},
 	format_on_save = false,
 })
@@ -281,6 +325,7 @@ vim.opt.termguicolors = true
 vim.cmd.colorscheme("moonfly")
 vim.opt.tabstop = 4
 vim.opt.shiftwidth = 4
+vim.opt.softtabstop = 4
 vim.opt.expandtab = true
 vim.opt.mouse = "a"
 vim.opt.clipboard = "unnamedplus"
