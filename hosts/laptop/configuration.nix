@@ -36,6 +36,18 @@
     };
   };
 
+  powerManagement.resumeCommands = ''
+    echo 2 > /sys/class/leds/tpacpi::kbd_backlight/brightness
+  '';
+
+  systemd.services.thinkpad-kbd-backlight = {
+    description = "Enable ThinkPad keyboard backlight on boot";
+    after = [ "systemd-backlight@leds:tpacpi::kbd_backlight.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig.Type = "oneshot";
+    script = "echo 2 > /sys/class/leds/tpacpi::kbd_backlight/brightness";
+  };
+
   # ─── SSH (tailscale0 only; openFirewall would expose 22 on every interface) ───
   services.openssh.enable = true;
   services.openssh.openFirewall = false;
