@@ -9,9 +9,12 @@
     # would rebuild the system. Pinned to the nixpkgs commit that shipped 1.0.4.
     # Drop this input once nixpkgs is bumped past 2026-10-06.
     nixpkgs-pi.url = "github:nixos/nixpkgs/73e11bb9754652b05324c6f7270a1629cfb7be3d";
+
+    # tailscale only: newer client without rebuilding the system from a bumped nixpkgs.
+    nixpkgs-tailscale.url = "github:nixos/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
   };
 
-  outputs = { nixpkgs, home-manager, nixpkgs-pi, ... }:
+  outputs = { nixpkgs, home-manager, nixpkgs-pi, nixpkgs-tailscale, ... }:
     let
       system = "x86_64-linux";
       sharedModules = [
@@ -32,6 +35,7 @@
           nixpkgs.overlays = [
             (final: prev: {
               pi-coding-agent = nixpkgs-pi.legacyPackages.${system}.pi-coding-agent;
+              tailscale = nixpkgs-tailscale.legacyPackages.${system}.tailscale;
               tmux-repo = final.callPackage ./pkgs/tmux-repo { };
             })
           ];
