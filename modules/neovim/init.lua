@@ -12,6 +12,37 @@ require("nvim-treesitter").setup({
 vim.keymap.set("i", "kj", "<Esc>")
 vim.keymap.set("v", "kj", "<Esc>")
 
+local bracket_pairs = {
+	["("] = ")",
+	["["] = "]",
+	["{"] = "}",
+	['"'] = '"',
+	["'"] = "'",
+	["`"] = "`",
+}
+
+for open, close in pairs(bracket_pairs) do
+	vim.keymap.set("i", open, function()
+		local col = vim.api.nvim_win_get_cursor(0)[2]
+		local next_char = vim.api.nvim_get_current_line():sub(col + 1, col + 1)
+		if open == close and next_char == close then
+			return "<Right>"
+		end
+		return open .. close .. "<Left>"
+	end, { expr = true })
+end
+
+for _, close in ipairs({ ")", "]", "}" }) do
+	vim.keymap.set("i", close, function()
+		local col = vim.api.nvim_win_get_cursor(0)[2]
+		local next_char = vim.api.nvim_get_current_line():sub(col + 1, col + 1)
+		if next_char == close then
+			return "<Right>"
+		end
+		return close
+	end, { expr = true })
+end
+
 -- s: save file (simple, no error if no alternate buffer)
 vim.keymap.set("n", "s", "<Cmd>write<CR>", { desc = "Save file" })
 
